@@ -32,7 +32,7 @@ This project was developed to explore how KYB checks work in practice and to gai
 
 During testing, several entity types, such as overseas companies, UK branches of overseas companies, and registered overseas entities, were initially flagged incorrectly. The risk rules were then refined to reduce these false positives, and information notes were added to explain each special case.
 
-The application can be used through a Flask web interface or as a command-line tool, with both versions sharing the same verification logic.
+The application can be used through a Flask web interface or as a command-line tool, with both versions sharing the same verification logic. The web version is containerised and deployed on AWS Lambda with automated CI/CD.
 
 ## Key Features
 
@@ -97,7 +97,7 @@ Instead of being flagged as risks, the following entity types are shown with a b
 
 ### 7. Security and Error Handling
 
-- Store the API key in a `.env` file, which is excluded from version control through `.gitignore`.
+- Store the API key in **AWS Secrets Manager** in production, and in a local `.env` file (excluded from Git and the Docker image) for development.
 - Validate user input before sending any API request.
 - Set request timeouts to prevent the application from hanging if an API does not respond.
 - Handle API errors without crashing the web interface.
@@ -137,6 +137,11 @@ Instead of being flagged as risks, the following entity types are shown with a b
 | `templates/index.html` | HTML template for the web page, including CSS styling.                                             |
 | `test_connection.py`   | Quick test to confirm that both APIs can be reached.                                               |
 | `requirements.txt`     | List of Python packages required by the project.                                                   |
+| `Dockerfile`           | Packages the Flask app with Gunicorn and the Lambda Web Adapter into a container image.            |
+| `.dockerignore`        | Keeps secrets (`.env`), virtual environments and build output out of the image.                    |
+| `template.yaml`        | AWS SAM template defining the Lambda function, public Function URL and secret reference.           |
+| `infra/github-oidc.yaml` | CloudFormation template for the GitHub OIDC provider and least-privilege deploy role.            |
+| `.github/workflows/deploy.yml` | GitHub Actions pipeline that builds and deploys on every push to `main`.                   |
 
 The project separates the verification logic (`main.py`) from the user interface (`mini_app.py` and `templates/index.html`). This allows the web version and the command-line version to reuse the same functions without duplicating code.
 
@@ -264,13 +269,15 @@ The same verification logic can be run directly in the terminal.
 
 ## How to Run
 
+Try the hosted version via the [Live Demo - - UK Company Verification Tool](https://yggymc2p5eghavleihmykmvu3m0azblg.lambda-url.eu-north-1.on.aws/), or follow the steps below to run it yourself.
+
 ### Prerequisites
 
 - Python 3.10 or later
 - A free Companies House API key
 - Internet connection
 
-### Setup Instructions
+### Set Up Locally
 
 **1. Download or clone the repository**
 
@@ -332,13 +339,6 @@ python3 main.py
 | `OE031208`     | Registered overseas entity with an information note |
 | `99999999`     | Company not found                                |
 
-### Important Notes
-
-- Never upload your `.env` file or share your API key publicly.
-- The Companies House API allows up to 600 requests every five minutes.
-- Port `5001` is used instead of Flask's default port `5000`, because macOS uses port `5000` for AirPlay Receiver.
-- The risk rules are simplified for demonstration purposes and do not represent a complete KYB process.
-
 ### Run with Docker
 
 ```bash
@@ -365,6 +365,13 @@ sam deploy --guided
 
 The public URL is shown under **Outputs** (`FunctionUrl`) when the deployment finishes.
 
+### Important Notes
+
+- Never upload your `.env` file or share your API key publicly.
+- The Companies House API allows up to 600 requests every five minutes.
+- Port `5001` is used instead of Flask's default port `5000`, because macOS uses port `5000` for AirPlay Receiver.
+- The risk rules are simplified for demonstration purposes and do not represent a complete KYB process.
+
 ## Possible Improvements
 
 **KYB checks**
@@ -387,6 +394,8 @@ Through this project, I gained practical experience in:
 - Building a Flask and Jinja2 web app with business logic separated from the interface
 - Containerising the app and deploying it to AWS Lambda with Infrastructure as Code (AWS SAM)
 - Building a secure CI/CD pipeline with GitHub Actions, OIDC, Secrets Manager and least-privilege IAM, and debugging deployment issues with CloudTrail
+- **Purpose:** Exploring Know Your Business (KYB) verification, REST API integration and serverless deployment on AWS
+- **Last Updated:** November 2026 (AWS Lambda deployment and CI/CD added)
 
 ## Project Information
 
@@ -396,4 +405,4 @@ Through this project, I gained practical experience in:
 
 ---
 
-*This project was created by kavisszeto, with assistance from Claude in providing a tutorial (API integration and business verification concepts).*
+*This project was created by kavisszeto, with assistance from Claude in providing a tutorial (API integration, business verification concepts and AWS deployment).*
