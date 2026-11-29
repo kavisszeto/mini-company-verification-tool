@@ -2,6 +2,28 @@
 
 A Python web application that verifies UK-registered companies using public government data and flags basic risk signals. Users enter a Companies House company number, and the system retrieves the company's registration details, validates its registered office postcode, and highlights potential risks through a simple web interface.
 
+[![Deploy to AWS Lambda](https://github.com/kavisszeto/mini-company-verification-tool/actions/workflows/deploy.yml/badge.svg)](https://github.com/kavisszeto/mini-company-verification-tool/actions/workflows/deploy.yml)
+![AWS Lambda](https://img.shields.io/badge/AWS-Lambda-FF9900?logo=awslambda&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Container-2496ED?logo=docker&logoColor=white)
+![AWS SAM](https://img.shields.io/badge/IaC-AWS%20SAM-232F3E?logo=amazonwebservices&logoColor=white)
+
+### 🔗 [Live Demo - UK Company Verification Tool](https://yggymc2p5eghavleihmykmvu3m0azblg.lambda-url.eu-north-1.on.aws/)
+
+Deployed on **AWS Lambda** (eu-north-1) as a serverless container, with automated CI/CD via **GitHub Actions**.
+
+> The first request may take a few seconds (Lambda cold start); subsequent requests are fast.
+
+<table>
+  <tr>
+    <th>Desktop</th>
+    <th>Mobile</th>
+  </tr>
+  <tr>
+    <td><img src="screenshots/aws-deployment/04-demo.gif" alt="Desktop demo" width="745"></td>
+    <td><img src="screenshots/aws-deployment/04b-demo-mobile.gif" alt="Mobile demo" width="205"></td>
+  </tr>
+</table>
+
 ## Project Overview
 
 Know Your Business (KYB) is the process businesses and financial platforms use to verify that a company is real, active, and legitimate before working with it. It is a core part of identity verification and anti-fraud compliance.
@@ -82,6 +104,8 @@ Instead of being flagged as risks, the following entity types are shown with a b
 
 ## Technologies Used
 
+**Application**
+
 - **Programming Language:** Python
 - **Web Framework:** Flask
 - **Templating:** Jinja2
@@ -92,6 +116,17 @@ Instead of being flagged as risks, the following entity types are shown with a b
 - **Configuration:** python-dotenv (environment variables)
 - **Input Validation:** Regular expressions (`re`)
 - **IDE:** Visual Studio Code
+
+**Cloud & DevOps**
+
+- **Containerisation:** Docker (Python 3.12-slim, arm64)
+- **Compute:** AWS Lambda (container image) with AWS Lambda Web Adapter
+- **Production server:** Gunicorn (WSGI)
+- **Infrastructure as Code:** AWS SAM / AWS CloudFormation
+- **Container registry:** Amazon ECR
+- **Secrets management:** AWS Secrets Manager
+- **CI/CD:** GitHub Actions
+- **Authentication for CI/CD:** IAM role with GitHub OIDC (no long-lived access keys)
 
 ## Application Structure
 
@@ -104,6 +139,78 @@ Instead of being flagged as risks, the following entity types are shown with a b
 | `requirements.txt`     | List of Python packages required by the project.                                                   |
 
 The project separates the verification logic (`main.py`) from the user interface (`mini_app.py` and `templates/index.html`). This allows the web version and the command-line version to reuse the same functions without duplicating code.
+
+## Cloud Deployment (AWS)
+
+The application is containerised and deployed to AWS Lambda using Infrastructure as Code, with a fully automated CI/CD pipeline.
+
+### Architecture
+
+```mermaid
+flowchart LR
+    User["User (browser)"] -->|HTTPS| URL["Lambda Function URL"]
+    URL --> Lambda["AWS Lambda<br/>Flask + Gunicorn<br/>container image, arm64"]
+    Lambda -->|REST| CH["Companies House API"]
+    Lambda -->|REST| PC["postcodes.io"]
+    SM[("AWS Secrets Manager")] -.->|API key| Lambda
+    ECR[("Amazon ECR")] -.->|image| Lambda
+
+    subgraph CICD ["CI/CD pipeline"]
+        Push["git push to main"] --> GA["GitHub Actions"]
+        GA -->|"OIDC, short-lived credentials"| Role["IAM deploy role"]
+        GA -->|"sam build + sam deploy"| CFN["AWS SAM / CloudFormation"]
+    end
+
+    GA -->|push image| ECR
+    CFN -->|create / update| Lambda
+```
+
+### Design Decisions
+
+| Decision | Why |
+|---|---|
+| **AWS Lambda instead of EC2 / ECS** | Low, bursty traffic: Lambda scales to zero, so idle time costs nothing. ECS/Fargate would need an always-on task and a load balancer. |
+| **Container image + Lambda Web Adapter** | Runs the existing Flask app on Lambda without rewriting it as a Lambda handler. The same image could move to ECS/Fargate later if traffic grows. |
+| **Gunicorn instead of `app.run()`** | Flask's built-in server is for development only; Gunicorn is a production WSGI server. |
+| **AWS SAM (Infrastructure as Code)** | The whole stack is defined in `template.yaml`, so it is version-controlled, reviewable and reproducible with one command. |
+| **Secrets Manager for the API key** | The key is never committed to Git or baked into the image (`.env` is excluded by `.gitignore` and `.dockerignore`). |
+| **GitHub OIDC instead of stored AWS keys** | GitHub Actions receives short-lived credentials per run. The trust policy only accepts this repository's `main` branch, matched on GitHub's immutable owner/repo IDs. |
+| **Least-privilege deploy role** | The role can manage Lambda, ECR and CloudFormation, but can only manage IAM roles named `kyb-tool-*`, so it cannot change its own permissions. |
+| **arm64 architecture** | Matches the development machine (Apple Silicon) and the ARM CI runner; Graviton-based Lambda is also cheaper per GB-second. |
+
+### CI/CD Pipeline
+
+Every push to `main` triggers `.github/workflows/deploy.yml`:
+
+1. Check out code
+2. Set up Python and AWS SAM CLI
+3. Assume the IAM deploy role via **OIDC**
+4. Log in to Amazon ECR Public and pre-pull base images
+5. `sam build` – build the container image
+6. `sam deploy` – push the image to ECR and update the stack via CloudFormation
+
+Changes to documentation and screenshots only (`*.md`, `screenshots/`) do not trigger a deployment, and a `concurrency` group ensures only one deployment runs at a time.
+
+### Deployment Evidence
+
+| Step | Screenshot |
+|---|---|
+| Docker image built locally | ![Docker build](screenshots/aws-deployment/01-docker-build-success.png) |
+| Container tested locally | ![Local test](screenshots/aws-deployment/02-local-test.png) |
+| Live on AWS Lambda | ![Live demo](screenshots/aws-deployment/03-live-demo.png) |
+| SAM deployment output | ![SAM deploy](screenshots/aws-deployment/05-sam-deploy-success.png) |
+| CloudFormation change set (resources created from `template.yaml`) | ![Change set](screenshots/aws-deployment/06-sam-changeset.png) |
+| GitHub Actions pipeline passing | ![GitHub Actions](screenshots/aws-deployment/07-github-actions-success.png) |
+
+*AWS account IDs have been intentionally redacted.*
+
+### Challenges and Solutions
+
+| Problem | Cause | Solution |
+|---|---|---|
+| GitHub Actions could not assume the IAM role (`Not authorized to perform sts:AssumeRoleWithWebIdentity`) | GitHub's OIDC token `sub` claim now includes immutable IDs (`owner@id/repo@id`), which did not match the trust policy | Used CloudTrail to inspect the rejected token, then updated the trust policy to the new subject format |
+| Image build failed in CI with `toomanyrequests: Data limit exceeded` | Anonymous pulls from `public.ecr.aws` are rate-limited, and GitHub-hosted runners share IP addresses | Authenticated to Amazon ECR Public and pre-pulled the base images before `sam build` |
+| Deployment failed with change set status `OBSOLETE` | Two workflow runs deployed the same stack at the same time | Added a `concurrency` group so deployments queue instead of overlapping |
 
 ## Screenshots
 
@@ -232,32 +339,54 @@ python3 main.py
 - Port `5001` is used instead of Flask's default port `5000`, because macOS uses port `5000` for AirPlay Receiver.
 - The risk rules are simplified for demonstration purposes and do not represent a complete KYB process.
 
+### Run with Docker
+
+```bash
+docker build -t kyb-tool .
+docker run --rm -p 8080:8080 --env-file .env kyb-tool
+```
+
+Then open `http://localhost:8080`.
+
+### Deploy to Your Own AWS Account
+
+Prerequisites: AWS CLI, AWS SAM CLI and Docker.
+
+```bash
+# 1. Store the Companies House API key in Secrets Manager
+aws secretsmanager create-secret \
+  --name kyb-tool/companies-house-api-key \
+  --secret-string "<your-api-key>"
+
+# 2. Build and deploy
+sam build
+sam deploy --guided
+```
+
+The public URL is shown under **Outputs** (`FunctionUrl`) when the deployment finishes.
+
 ## Possible Improvements
 
-- Flag companies with a proposal to strike off (`company_status_detail`).
-- Flag overdue accounts and confirmation statements.
-- Flag companies with insolvency history.
-- Flag undeliverable or disputed registered office addresses.
-- Check company officers and persons with significant control (PSC).
-- Batch-check multiple companies from a CSV file.
-- Replace simple flags with a weighted risk score.
+**KYB checks**
+- Flag additional risk signals: proposed strike-off, overdue filings, insolvency history and disputed addresses
+- Check officers and persons with significant control (PSC)
+- Batch-check companies from a CSV file with a weighted risk score
+
+**Engineering**
+- Add automated tests (`pytest`) to the CI pipeline before deployment
+- Add a staging environment with a branch + pull request workflow
+- Put CloudFront and AWS WAF in front of the Lambda URL for rate limiting and a custom domain
 
 ## What I Learned
 
 Through this project, I gained practical experience in:
 
-- Integrating external REST APIs and handling JSON responses.
-- Authenticating API requests using HTTP Basic Authentication.
-- Handling HTTP status codes, such as `200`, `401`, and `404`.
-- Managing API keys securely using environment variables and `.gitignore`.
-- Validating user input with regular expressions before using it in API requests.
-- Designing rule-based risk checks based on real business verification concepts.
-- Testing with different entity types to identify and reduce false positives.
-- Refactoring conditions into configurable lists to make the rules easier to maintain.
-- Cross-checking data from multiple sources to validate company information.
-- Building a web application using Flask and Jinja2 templates.
-- Applying conditional styling to present results clearly to users.
-- Separating business logic from the user interface to make code reusable.
+- Integrating REST APIs: authentication, JSON handling and HTTP status codes
+- Designing rule-based risk checks and refining them through testing to reduce false positives
+- Validating input and cross-checking data from multiple sources
+- Building a Flask and Jinja2 web app with business logic separated from the interface
+- Containerising the app and deploying it to AWS Lambda with Infrastructure as Code (AWS SAM)
+- Building a secure CI/CD pipeline with GitHub Actions, OIDC, Secrets Manager and least-privilege IAM, and debugging deployment issues with CloudTrail
 
 ## Project Information
 
