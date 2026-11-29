@@ -36,11 +36,13 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: eu-north-1
       
-      - name: Log in to Amazon ECR Public
+      - name: Log in to Amazon ECR Public and pre-pull base images
         # Authenticated pulls avoid the anonymous rate limit on public.ecr.aws
         run: |
           aws ecr-public get-login-password --region us-east-1 \
             | docker login --username AWS --password-stdin public.ecr.aws
+          docker pull public.ecr.aws/docker/library/python:3.12-slim
+          docker pull public.ecr.aws/awsguru/aws-lambda-adapter:1.0.1
 
       - name: Build
         run: sam build
