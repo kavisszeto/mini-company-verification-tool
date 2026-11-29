@@ -4,7 +4,7 @@ Description: GitHub Actions OIDC access for deploying kyb-tool
 Parameters:
   GitHubRepo:
     Type: String
-    Default: kavisszeto/mini-company-verification-tool
+    Default: kavisszeto@351550191/mini-company-verification-tool@1446087840
 
 Resources:
   # Lets AWS trust identity tokens issued by GitHub Actions

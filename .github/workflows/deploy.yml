@@ -35,6 +35,12 @@ jobs:
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: eu-north-1
+      
+      - name: Log in to Amazon ECR Public
+        # Authenticated pulls avoid the anonymous rate limit on public.ecr.aws
+        run: |
+          aws ecr-public get-login-password --region us-east-1 \
+            | docker login --username AWS --password-stdin public.ecr.aws
 
       - name: Build
         run: sam build
