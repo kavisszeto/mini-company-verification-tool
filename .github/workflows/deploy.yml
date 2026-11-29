@@ -1,0 +1,50 @@
+name: Deploy to AWS Lambda
+
+on:
+  push:
+    branches: [main]
+    # Skip deployment when only docs or screenshots change
+    paths-ignore:
+      - '**.md'
+      - 'screenshots/**'
+      - 'LICENSE.txt'
+  workflow_dispatch:   # Allow manual runs from the Actions tab
+
+permissions:
+  id-token: write      # Required to request the OIDC token
+  contents: read
+
+jobs:
+  deploy:
+    # ARM runner to match the arm64 Lambda architecture
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Set up AWS SAM CLI
+        uses: aws-actions/setup-sam@v2
+
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: eu-north-1
+
+      - name: Build
+        run: sam build
+
+      - name: Deploy
+        run: >
+          sam deploy
+          --stack-name kyb-tool
+          --resolve-s3
+          --resolve-image-repos
+          --capabilities CAPABILITY_IAM
+          --no-confirm-changeset
+          --no-fail-on-empty-changeset
