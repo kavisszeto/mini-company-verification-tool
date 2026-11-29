@@ -402,7 +402,7 @@ Through this project, I gained practical experience in:
 - **Completion Date:** Early November 2026
 - **Purpose:** Exploring Know Your Business (KYB) verification, REST API integration and serverless deployment on AWS
 - **Last Updated:** Late November 2026 (AWS Lambda deployment and CI/CD added)
-- 
+
 ---
 
 *This project was created by kavisszeto, with assistance from Claude in providing a tutorial (API integration, business verification concepts and AWS deployment).*
