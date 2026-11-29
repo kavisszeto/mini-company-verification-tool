@@ -1,0 +1,10 @@
+# Local virtual environment (dependencies are installed inside the container)
+venv/
+
+# Secrets - never bake the API key into the image
+.env
+
+# Git history and other files not needed at runtime
+.git/
+screenshots/
+__pycache__/

@@ -2,3 +2,7 @@ venv/
 .env
 __pycache__/
 .DS_Store
+# SAM build output
+.aws-sam/
+# SAM deploy config (contains AWS account ID)
+samconfig.toml

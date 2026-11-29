@@ -1,0 +1,28 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Mini Company Verification Tool (KYB) - Flask on AWS Lambda
+
+Resources:
+  KybFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      Architectures:
+        - arm64              # Must match your Mac's chip (arm64 chips)(uname -m)
+      MemorySize: 512
+      Timeout: 30
+      Environment:
+        Variables:
+          # Pull the API key from Secrets Manager at deploy time
+          COMPANIES_HOUSE_API_KEY: '{{resolve:secretsmanager:kyb-tool/companies-house-api-key}}'
+      FunctionUrlConfig:
+        AuthType: NONE       # Public URL, no login required
+    Metadata:
+      Dockerfile: Dockerfile
+      DockerContext: .
+      DockerTag: latest
+
+Outputs:
+  FunctionUrl:
+    Description: Public URL of the KYB tool
+    Value: !GetAtt KybFunctionUrl.FunctionUrl
