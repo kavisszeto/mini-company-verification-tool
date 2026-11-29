@@ -398,9 +398,8 @@ Through this project, I gained practical experience in:
 ## Project Information
 
 - **Project Type:** Personal Project
-- **Purpose:** Exploring Know Your Business (KYB) verification and REST API integration
-- **Completion Date:** Early November 2026
 - **Purpose:** Exploring Know Your Business (KYB) verification, REST API integration and serverless deployment on AWS
+- **Completion Date:** Early November 2026
 - **Last Updated:** Late November 2026 (AWS Lambda deployment and CI/CD added)
 
 ---
