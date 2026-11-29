@@ -19,7 +19,7 @@ Deployed on **AWS Lambda** (eu-north-1) as a serverless container, with automate
     <th>Mobile</th>
   </tr>
   <tr>
-    <td><img src="screenshots/aws-deployment/04-demo.gif" alt="Desktop demo" width="745"></td>
+    <td><img src="screenshots/aws-deployment/04-demo.gif" alt="Desktop demo" width="650"></td>
     <td><img src="screenshots/aws-deployment/04b-demo-mobile.gif" alt="Mobile demo" width="205"></td>
   </tr>
 </table>
