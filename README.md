@@ -269,7 +269,7 @@ The same verification logic can be run directly in the terminal.
 
 ## How to Run
 
-Try the hosted version via the [Live Demo - - UK Company Verification Tool](https://yggymc2p5eghavleihmykmvu3m0azblg.lambda-url.eu-north-1.on.aws/), or follow the steps below to run it yourself.
+Try the hosted version via the [Live Demo](https://yggymc2p5eghavleihmykmvu3m0azblg.lambda-url.eu-north-1.on.aws/), or follow the steps below to run it yourself.
 
 ### Prerequisites
 
@@ -394,15 +394,15 @@ Through this project, I gained practical experience in:
 - Building a Flask and Jinja2 web app with business logic separated from the interface
 - Containerising the app and deploying it to AWS Lambda with Infrastructure as Code (AWS SAM)
 - Building a secure CI/CD pipeline with GitHub Actions, OIDC, Secrets Manager and least-privilege IAM, and debugging deployment issues with CloudTrail
-- **Purpose:** Exploring Know Your Business (KYB) verification, REST API integration and serverless deployment on AWS
-- **Last Updated:** November 2026 (AWS Lambda deployment and CI/CD added)
 
 ## Project Information
 
 - **Project Type:** Personal Project
 - **Purpose:** Exploring Know Your Business (KYB) verification and REST API integration
-- **Completion Date:** November 2026
-
+- **Completion Date:** Early November 2026
+- **Purpose:** Exploring Know Your Business (KYB) verification, REST API integration and serverless deployment on AWS
+- **Last Updated:** Late November 2026 (AWS Lambda deployment and CI/CD added)
+- 
 ---
 
 *This project was created by kavisszeto, with assistance from Claude in providing a tutorial (API integration, business verification concepts and AWS deployment).*
