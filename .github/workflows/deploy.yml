@@ -10,6 +10,11 @@ on:
       - 'LICENSE.txt'
   workflow_dispatch:   # Allow manual runs from the Actions tab
 
+# Only one deployment at a time; queue later runs instead of overlapping
+concurrency:
+  group: deploy-kyb-tool
+  cancel-in-progress: false
+
 permissions:
   id-token: write      # Required to request the OIDC token
   contents: read
