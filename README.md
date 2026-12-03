@@ -7,7 +7,7 @@ A Python web application that verifies UK-registered companies using public gove
 ![Docker](https://img.shields.io/badge/Docker-Container-2496ED?logo=docker&logoColor=white)
 ![AWS SAM](https://img.shields.io/badge/IaC-AWS%20SAM-232F3E?logo=amazonwebservices&logoColor=white)
 
-### 🔗 [Live Demo - UK Company Verification Tool](https://yggymc2p5eghavleihmykmvu3m0azblg.lambda-url.eu-north-1.on.aws/)
+### 🔗 [Live Demo](https://yggymc2p5eghavleihmykmvu3m0azblg.lambda-url.eu-north-1.on.aws/)
 
 Deployed on **AWS Lambda** (eu-north-1) as a serverless container, with automated CI/CD via **GitHub Actions**.
 
