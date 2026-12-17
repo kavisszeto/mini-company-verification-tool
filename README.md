@@ -21,8 +21,8 @@ Deployed on **AWS Lambda** (eu-north-1) as a serverless container, with AI summa
     <th>Mobile</th>
   </tr>
   <tr>
-    <td><img src="screenshots/ai-summary/07-ai-summary-desktop.gif" alt="Desktop demo with AI summary" width="700"></td>
-    <td><img src="screenshots/ai-summary/07b-ai-summary-mobile.gif" alt="Mobile demo with AI summary" width="220"></td>
+    <td><img src="screenshots/ai-summary/07-ai-summary-desktop.gif" alt="Desktop demo with AI summary" width="580"></td>
+    <td><img src="screenshots/ai-summary/07b-ai-summary-mobile.gif" alt="Mobile demo with AI summary" width="185"></td>
   </tr>
 </table>
 
