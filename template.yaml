@@ -23,21 +23,16 @@ Resources:
       Policies:
         - Statement:
             # Least privilege: read and write cache items only (no scan or delete)
-            - Effect: Allow
-              Action:
-                - dynamodb:GetItem
-                - dynamodb:PutItem
-              Resource: !GetAtt SummaryCacheTable.Arn
             # Call Nova Micro only, through the EU cross-region inference profile
             - Effect: Allow
               Action: bedrock:InvokeModel
+              Resource:
+                - !Sub arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/eu.amazon.nova-micro-v1:0
+                - arn:aws:bedrock:*::foundation-model/amazon.nova-micro-v1:0
             # Apply this guardrail only
             - Effect: Allow
               Action: bedrock:ApplyGuardrail
               Resource: !GetAtt KybGuardrail.GuardrailArn
-              Resource:
-                - !Sub arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/eu.amazon.nova-micro-v1:0
-                - arn:aws:bedrock:*::foundation-model/amazon.nova-micro-v1:0
       FunctionUrlConfig:
         AuthType: NONE       # Public URL, no login required
     Metadata:
