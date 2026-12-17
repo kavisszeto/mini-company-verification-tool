@@ -15,13 +15,16 @@ Deployed on **AWS Lambda** (eu-north-1) as a serverless container, with AI summa
 
 > The first request may take a few seconds (Lambda cold start); subsequent requests are fast.
 
-<p align="center">
-  <img src="screenshots/ai-summary/07-ai-summary-desktop.gif" alt="Desktop demo with AI summary" width="100%">
-</p>
-
-<p align="center">
-  <img src="screenshots/ai-summary/07b-ai-summary-mobile.gif" alt="Mobile demo with AI summary" width="260">
-</p>
+<table>
+  <tr>
+    <th>Desktop</th>
+    <th>Mobile</th>
+  </tr>
+  <tr>
+    <td><img src="screenshots/ai-summary/07-ai-summary-desktop.gif" alt="Desktop demo with AI summary" width="700"></td>
+    <td><img src="screenshots/ai-summary/07b-ai-summary-mobile.gif" alt="Mobile demo with AI summary" width="220"></td>
+  </tr>
+</table>
 
 ## Project Overview
 
