@@ -15,6 +15,22 @@ Resources:
         Variables:
           # Pull the API key from Secrets Manager at deploy time
           COMPANIES_HOUSE_API_KEY: '{{resolve:secretsmanager:kyb-tool/companies-house-api-key}}'
+          # Name of the DynamoDB table used to cache AI summaries
+          CACHE_TABLE: !Ref SummaryCacheTable
+      Policies:
+        - Statement:
+            # Least privilege: read and write cache items only (no scan or delete)
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+              Resource: !GetAtt SummaryCacheTable.Arn
+            # Call Nova Micro only, through the EU cross-region inference profile
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource:
+                - !Sub arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/eu.amazon.nova-micro-v1:0
+                - arn:aws:bedrock:*::foundation-model/amazon.nova-micro-v1:0
       FunctionUrlConfig:
         AuthType: NONE       # Public URL, no login required
     Metadata:
@@ -22,7 +38,25 @@ Resources:
       DockerContext: .
       DockerTag: latest
 
+  # Cache for AI summaries, so repeated checks do not call Bedrock again
+  SummaryCacheTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST   # Pay only per request; no idle cost
+      AttributeDefinitions:
+        - AttributeName: cache_key
+          AttributeType: S
+      KeySchema:
+        - AttributeName: cache_key
+          KeyType: HASH
+      TimeToLiveSpecification:       # Items are deleted automatically after expiry
+        AttributeName: expires_at
+        Enabled: true
+
 Outputs:
   FunctionUrl:
     Description: Public URL of the KYB tool
     Value: !GetAtt KybFunctionUrl.FunctionUrl
+  CacheTableName:
+    Description: DynamoDB table for cached AI summaries
+    Value: !Ref SummaryCacheTable
