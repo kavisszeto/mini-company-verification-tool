@@ -17,6 +17,9 @@ Resources:
           COMPANIES_HOUSE_API_KEY: '{{resolve:secretsmanager:kyb-tool/companies-house-api-key}}'
           # Name of the DynamoDB table used to cache AI summaries
           CACHE_TABLE: !Ref SummaryCacheTable
+          # Guardrail applied to every AI summary request
+          GUARDRAIL_ID: !GetAtt KybGuardrail.GuardrailId
+          GUARDRAIL_VERSION: !GetAtt KybGuardrailVersion.Version
       Policies:
         - Statement:
             # Least privilege: read and write cache items only (no scan or delete)
@@ -28,6 +31,10 @@ Resources:
             # Call Nova Micro only, through the EU cross-region inference profile
             - Effect: Allow
               Action: bedrock:InvokeModel
+            # Apply this guardrail only
+            - Effect: Allow
+              Action: bedrock:ApplyGuardrail
+              Resource: !GetAtt KybGuardrail.GuardrailArn
               Resource:
                 - !Sub arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/eu.amazon.nova-micro-v1:0
                 - arn:aws:bedrock:*::foundation-model/amazon.nova-micro-v1:0
@@ -53,6 +60,27 @@ Resources:
         AttributeName: expires_at
         Enabled: true
 
+    # Guardrail that blocks prompt-injection attempts hidden in company data
+  KybGuardrail:
+    Type: AWS::Bedrock::Guardrail
+    Properties:
+      Name: kyb-tool-guardrail
+      Description: Blocks prompt attacks in company data sent to the AI summary
+      BlockedInputMessaging: This request was blocked by the guardrail.
+      BlockedOutputsMessaging: This response was blocked by the guardrail.
+      ContentPolicyConfig:
+        FiltersConfig:
+          - Type: PROMPT_ATTACK
+            InputStrength: HIGH
+            OutputStrength: NONE   # Prompt attack filter applies to input only
+
+  # A fixed, numbered version of the guardrail for production use
+  KybGuardrailVersion:
+    Type: AWS::Bedrock::GuardrailVersion
+    Properties:
+      GuardrailIdentifier: !GetAtt KybGuardrail.GuardrailId
+      Description: Initial version
+
 Outputs:
   FunctionUrl:
     Description: Public URL of the KYB tool
@@ -60,3 +88,9 @@ Outputs:
   CacheTableName:
     Description: DynamoDB table for cached AI summaries
     Value: !Ref SummaryCacheTable
+  GuardrailId:
+    Description: Bedrock guardrail ID
+    Value: !GetAtt KybGuardrail.GuardrailId
+  GuardrailVersion:
+    Description: Bedrock guardrail version
+    Value: !GetAtt KybGuardrailVersion.Version
