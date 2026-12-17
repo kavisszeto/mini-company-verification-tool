@@ -26,7 +26,10 @@ def get_cached(cache_key):
         return None
     try:
         item = cache.get_item(Key={"cache_key": cache_key}).get("Item")
-        return item["summary"] if item else None
+        # DynamoDB TTL deletion can be delayed, so check expiry ourselves
+        if item and item["expires_at"] > time.time():
+            return item["summary"]
+        return None
     except Exception as e:
         print(f"Cache read failed: {e}")
         return None
