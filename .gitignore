@@ -6,3 +6,6 @@ __pycache__/
 .aws-sam/
 # SAM deploy config (contains AWS account ID)
 samconfig.toml
+
+# pytest cache (created when running tests locally)
+.pytest_cache/

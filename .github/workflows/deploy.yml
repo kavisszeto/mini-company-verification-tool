@@ -39,6 +39,7 @@ jobs:
         run: python -m pytest -v
 
   deploy:
+    needs: test
     # ARM runner to match the arm64 Lambda architecture
     runs-on: ubuntu-24.04-arm
     steps:

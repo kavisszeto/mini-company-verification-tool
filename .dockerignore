@@ -11,3 +11,9 @@ __pycache__/
 
 # Local-only MCP server (runs on the developer's machine, not on Lambda)
 kyb_mcp_server.py
+
+# Tests and development tools (not needed at runtime)
+tests/
+pytest.ini
+requirements-dev.txt
+.pytest_cache/
