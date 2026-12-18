@@ -8,3 +8,4 @@ venv/
 .git/
 screenshots/
 __pycache__/
+kyb_mcp_server.py

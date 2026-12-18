@@ -15,13 +15,16 @@ Deployed on **AWS Lambda** (eu-north-1) as a serverless container, with AI summa
 
 > The first request may take a few seconds (Lambda cold start); subsequent requests are fast.
 
-<p align="center">
-  <img src="screenshots/ai-summary/07-ai-summary-desktop.gif" alt="Desktop demo with AI summary" width="100%">
-</p>
-
-<p align="center">
-  <img src="screenshots/ai-summary/07b-ai-summary-mobile.gif" alt="Mobile demo with AI summary" width="260">
-</p>
+<table>
+  <tr>
+    <th>Desktop</th>
+    <th>Mobile</th>
+  </tr>
+  <tr>
+    <td><img src="screenshots/ai-summary/07-ai-summary-desktop.gif" alt="Desktop demo with AI summary" width="580"></td>
+    <td><img src="screenshots/ai-summary/07b-ai-summary-mobile.gif" alt="Mobile demo with AI summary" width="185"></td>
+  </tr>
+</table>
 
 ## Project Overview
 
@@ -33,7 +36,7 @@ During testing, several entity types, such as overseas companies, UK branches of
 
 The application can be used through a Flask web interface or as a command-line tool, with both versions sharing the same verification logic. The web version is containerised and deployed on AWS Lambda with automated CI/CD.
 
-The latest version adds an **AI risk summary** built with Amazon Bedrock. The rule-based checks still make every risk decision; the AI only turns the verified facts into two plain-English sentences, for example explaining a company's type and business activity from its SIC codes. The feature is protected by layered prompt-injection defences, including Amazon Bedrock Guardrails, and summaries are cached in DynamoDB to keep cost and response times low.
+The latest version adds an **AI risk summary** built with Amazon Bedrock. The rule-based checks still make every risk decision; the AI only turns the verified facts into two plain-English sentences, for example explaining a company's type and business activity from its SIC codes. The feature is protected by layered prompt-injection defences, including Amazon Bedrock Guardrails, and summaries are cached in DynamoDB to keep cost and response times low. The same check is also available as an **MCP server**, so AI assistants such as Claude Desktop can use it as a tool.
 
 ## Key Features
 
@@ -137,6 +140,7 @@ See [AI Risk Summary](#ai-risk-summary) for the design, safety measures and test
 - **AI safety:** Amazon Bedrock Guardrails (prompt attack filter)
 - **Cache:** Amazon DynamoDB (on-demand capacity, Time to Live)
 - **Reference data:** Companies House condensed SIC code list
+- **AI tool integration:** Model Context Protocol (MCP) Python SDK
 
 **Cloud & DevOps**
 
@@ -156,6 +160,7 @@ See [AI Risk Summary](#ai-risk-summary) for the design, safety measures and test
 | ---------------------- | -------------------------------------------------------------------------------------------------- |
 | `main.py`              | Handles input validation, API requests, and risk-check logic. Can also be run as a command-line tool. |
 | `ai_summary.py`        | Builds the facts and prompt, calls Amazon Bedrock with the guardrail, checks the output and manages the DynamoDB cache. Running it directly tests the evaluation set and a prompt-injection example. |
+| `kyb_mcp_server.py`    | Local MCP server that exposes the KYB check as a `check_company` tool for Claude Desktop and other MCP clients. |
 | `mini_app.py`          | Flask web application that provides the user interface.                                            |
 | `templates/index.html` | HTML template for the web page, including CSS styling.                                             |
 | `sic_codes.csv`        | Companies House condensed SIC list, used to turn SIC codes into business activity descriptions.    |
@@ -320,6 +325,54 @@ Without the guardrail, the data tags alone stopped the model from following the 
 | A summary for an overseas company was vague | The company has no SIC codes | The prompt tells the model to say that the business activity is not recorded |
 | boto3 could not use `aws login` credentials locally | The login credential provider needs `botocore[crt]` | Installed it locally only; on Lambda, the function uses its IAM execution role instead |
 | Expired cache items could still be returned | DynamoDB TTL deletion runs in the background | The app checks `expires_at` itself before using a cached summary |
+
+## MCP Server (Claude Desktop)
+
+The KYB check is also available as a local **Model Context Protocol (MCP)** server, so AI assistants such as Claude Desktop can call it as a tool.
+
+<p align="center">
+  <img src="screenshots/ai-summary/08-mcp-claude-desktop.gif" alt="Claude Desktop calling the KYB checker through MCP" width="100%">
+</p>
+
+### How It Works
+
+- `kyb_mcp_server.py` exposes one tool, `check_company`, built with the official MCP Python SDK and run over stdio.
+- It reuses the same input validation, Companies House lookup and risk rules as the web app, so both always give the same results.
+- The tool returns structured data (company type, business activities, status, risk flags and next step) rather than an AI summary. The assistant calling it is already a language model, so it writes its own explanation, with no second model call and no AWS cost.
+
+### Security Design
+
+| Measure | Why |
+|---|---|
+| API key stays in `.env` | The key is read locally and never appears in tool output or in the Claude Desktop config file. |
+| Company-level data only | The tool returns no officer or PSC names. |
+| Data, not instructions | Every response notes that the fields come from a public register and must not be treated as instructions, as a defence against prompt injection through company names. In testing, Claude clearly separated the facts from the tool from its own background knowledge. |
+| Clear errors | Invalid numbers, unknown companies and API failures return a `ToolError` message instead of crashing. |
+| Logging to stderr | A stdio server must not write to stdout, so errors are logged with `logging`. |
+| Kept out of the Lambda image | `.dockerignore` excludes the local-only server from the deployed container. |
+
+### Set Up
+
+1. Install the MCP Python SDK in the project's virtual environment:
+
+   ```bash
+   pip install "mcp[cli]"
+   ```
+
+2. Quit Claude Desktop, then add the server to `~/Library/Application Support/Claude/claude_desktop_config.json`, keeping any existing settings:
+
+   ```json
+   {
+     "mcpServers": {
+       "kyb-checker": {
+         "command": "/ABSOLUTE/PATH/TO/mini-company-verification-tool/venv/bin/python",
+         "args": ["/ABSOLUTE/PATH/TO/mini-company-verification-tool/kyb_mcp_server.py"]
+       }
+     }
+   }
+   ```
+
+3. Reopen Claude Desktop and ask, for example: *"Please check the UK company 09876543 for KYB risks."*
 
 ## Screenshots
 
@@ -515,7 +568,7 @@ The public URL, cache table name and guardrail ID are shown under **Outputs** wh
 **AI summary**
 - Run the evaluation set automatically in CI, so prompt changes are tested before deployment
 - Track guardrail interventions and AI errors with CloudWatch metrics and alarms
-- Expose the KYB check as an MCP server, so AI assistants can call it as a tool
+- Deploy the MCP server remotely (Streamable HTTP) with OAuth, so it can be shared without running locally
 
 **Engineering**
 - Add automated tests (`pytest`) to the CI pipeline before deployment
@@ -536,13 +589,14 @@ Through this project, I gained practical experience in:
 - Evaluating prompts against a test set and fixing issues such as paraphrasing, inconsistent formats and false links between facts
 - Defending against prompt injection with layered controls, including Amazon Bedrock Guardrails
 - Caching with DynamoDB, including hashed cache keys and Time to Live
+- Building an MCP server so that AI assistants can use the KYB check as a tool
 
 ## Project Information
 
 - **Project Type:** Personal Project
 - **Purpose:** Exploring Know Your Business (KYB) verification, REST API integration, serverless deployment on AWS and responsible use of generative AI
 - **Completion Date:** Early November 2026
-- **Last Updated:** December 2026 (AI risk summary with Amazon Bedrock, Bedrock Guardrails and a DynamoDB cache added)
+- **Last Updated:** December 2026 (AI risk summary with Amazon Bedrock, Bedrock Guardrails, a DynamoDB cache and an MCP server added)
 
 ---
 
