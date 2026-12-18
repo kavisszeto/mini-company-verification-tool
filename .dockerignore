@@ -8,4 +8,6 @@ venv/
 .git/
 screenshots/
 __pycache__/
+
+# Local-only MCP server (runs on the developer's machine, not on Lambda)
 kyb_mcp_server.py
