@@ -20,6 +20,24 @@ permissions:
   contents: read
 
 jobs:
+  # Run the test suite first; deployment only starts if every test passes
+  test:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Run tests
+        run: python -m pytest -v
+
   deploy:
     # ARM runner to match the arm64 Lambda architecture
     runs-on: ubuntu-24.04-arm
