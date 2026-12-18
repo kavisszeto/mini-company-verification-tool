@@ -152,6 +152,7 @@ See [AI Risk Summary](#ai-risk-summary) for the design, safety measures and test
 - **Secrets management:** AWS Secrets Manager
 - **Logging:** Amazon CloudWatch Logs
 - **CI/CD:** GitHub Actions
+- **Testing:** pytest (network-free unit tests with `monkeypatch`)
 - **Authentication for CI/CD:** IAM role with GitHub OIDC (no long-lived access keys)
 
 ## Application Structure
@@ -164,6 +165,10 @@ See [AI Risk Summary](#ai-risk-summary) for the design, safety measures and test
 | `mini_app.py`          | Flask web application that provides the user interface.                                            |
 | `templates/index.html` | HTML template for the web page, including CSS styling.                                             |
 | `sic_codes.csv`        | Companies House condensed SIC list, used to turn SIC codes into business activity descriptions.    |
+| `tests/test_main.py`   | Unit tests for input validation and the three risk rules. |
+| `tests/test_ai_summary.py` | Unit tests for the AI safety checks, using a fake Bedrock client. |
+| `pytest.ini`           | pytest settings (test folder and import path). |
+| `requirements-dev.txt` | Development-only packages (pytest), kept out of the Lambda image. |
 | `test_connection.py`   | Quick test to confirm that both APIs can be reached.                                               |
 | `requirements.txt`     | List of Python packages required by the project.                                                   |
 | `Dockerfile`           | Packages the Flask app with Gunicorn and the Lambda Web Adapter into a container image.            |
@@ -214,6 +219,7 @@ flowchart LR
 | **GitHub OIDC instead of stored AWS keys** | GitHub Actions receives short-lived credentials per run. The trust policy only accepts this repository's `main` branch, matched on GitHub's immutable owner/repo IDs. |
 | **Least-privilege deploy role** | The role can manage Lambda, ECR and CloudFormation, but can only manage IAM roles named `kyb-tool-*`, so it cannot change its own permissions. |
 | **arm64 architecture** | Matches the development machine (Apple Silicon) and the ARM CI runner; Graviton-based Lambda is also cheaper per GB-second. |
+| **Tests gate every deployment** | The `deploy` job needs the `test` job, so code that fails a test never reaches production. |
 
 The AI summary added the following decisions:
 
@@ -232,7 +238,15 @@ The AI summary added the following decisions:
 
 ### CI/CD Pipeline
 
-Every push to `main` triggers `.github/workflows/deploy.yml`:
+Every push to `main` triggers `.github/workflows/deploy.yml`, which runs two jobs in order:
+
+**Job 1 – `test`**
+
+1. Check out code and set up Python 3.12 (the same version as the Lambda image)
+2. Install the app and development dependencies
+3. Run the pytest suite
+
+**Job 2 – `deploy`** (starts only if every test passes)
 
 1. Check out code
 2. Set up Python and AWS SAM CLI
@@ -242,6 +256,23 @@ Every push to `main` triggers `.github/workflows/deploy.yml`:
 6. `sam deploy` – push the image to ECR and update the stack via CloudFormation
 
 Changes to documentation and screenshots only (`*.md`, `screenshots/`) do not trigger a deployment, and a `concurrency` group ensures only one deployment runs at a time. Before each push, `sam validate --lint` is run locally to catch template errors early.
+
+### Automated Tests
+
+The pytest suite has 12 unit tests and runs in under a second, because it never calls an external service:
+
+| Area | What is tested |
+|---|---|
+| Input validation | Numeric numbers are padded, spaces and lowercase are fixed, and unsafe input such as `00445790/officers` is rejected. |
+| Risk rules | Inactive companies, companies under 6 months old, and missing or invalid postcodes are flagged; overseas companies skip the UK postcode check. |
+| AI safety checks | The next step is added by code, a summary that does not name the company is rejected, and a guardrail intervention raises an error. |
+
+`monkeypatch` replaces the postcodes.io check and the Bedrock client with simple fakes, and turns off the DynamoDB cache. The tests are therefore fast and repeatable, and the CI pipeline needs no API key or AWS access to run them.
+
+| Step | Screenshot |
+|---|---|
+| All 12 tests passing locally | ![pytest passed](screenshots/ai-summary/09-pytest-passed.png) |
+| GitHub Actions running `test`, then `deploy` | ![Test then deploy](screenshots/ai-summary/10-ci-test-then-deploy.png) |
 
 ### Deployment Evidence
 
@@ -511,6 +542,13 @@ AI summary tests (evaluation set and prompt-injection example):
 python3 ai_summary.py
 ```
 
+Unit tests (no API key or AWS access needed):
+
+```bash
+pip install -r requirements-dev.txt
+pytest -v
+```
+
 ### Example Company Numbers for Testing
 
 | Company Number | Expected Result                                  |
@@ -571,7 +609,6 @@ The public URL, cache table name and guardrail ID are shown under **Outputs** wh
 - Deploy the MCP server remotely (Streamable HTTP) with OAuth, so it can be shared without running locally
 
 **Engineering**
-- Add automated tests (`pytest`) to the CI pipeline before deployment
 - Add a staging environment with a branch + pull request workflow
 - Put CloudFront and AWS WAF in front of the Lambda URL for rate limiting and a custom domain
 
@@ -590,13 +627,14 @@ Through this project, I gained practical experience in:
 - Defending against prompt injection with layered controls, including Amazon Bedrock Guardrails
 - Caching with DynamoDB, including hashed cache keys and Time to Live
 - Building an MCP server so that AI assistants can use the KYB check as a tool
+- Writing automated tests with pytest, using `monkeypatch` to replace network calls and the Bedrock client, and making deployment depend on them in CI
 
 ## Project Information
 
 - **Project Type:** Personal Project
 - **Purpose:** Exploring Know Your Business (KYB) verification, REST API integration, serverless deployment on AWS and responsible use of generative AI
 - **Completion Date:** Early November 2026
-- **Last Updated:** December 2026 (AI risk summary with Amazon Bedrock, Bedrock Guardrails, a DynamoDB cache and an MCP server added)
+- **Last Updated:** December 2026 (AI risk summary with Amazon Bedrock, Bedrock Guardrails, a DynamoDB cache, an MCP server and automated tests in CI added)
 
 ---
 
