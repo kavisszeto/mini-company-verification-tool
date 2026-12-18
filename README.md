@@ -25,7 +25,6 @@ Deployed on **AWS Lambda** (eu-north-1) as a serverless container, with AI summa
     <td><img src="screenshots/ai-summary/07b-ai-summary-mobile.gif" alt="Mobile demo with AI summary" width="185"></td>
   </tr>
 </table>
-
 ## Project Overview
 
 Know Your Business (KYB) is the process businesses and financial platforms use to verify that a company is real, active, and legitimate before working with it. It is a core part of identity verification and anti-fraud compliance.
@@ -118,6 +117,56 @@ See [AI Risk Summary](#ai-risk-summary) for the design, safety measures and test
 - Handle API errors without crashing the web interface.
 - Keep the page working if the AI summary fails: the company details and risk flags are still shown, and the error is logged to Amazon CloudWatch.
 
+## Screenshots
+
+Screenshots below demonstrate the main functions and interface of the application.
+
+### Company with No Risks
+
+<p align="center">
+  <img src="screenshots/no-risk.gif" width="600">
+</p>
+
+An active, long-established company with a valid registered office postcode. No risk flags are raised, and the page background turns light green.
+
+### Company with Risk Flags
+
+<p align="center">
+  <img src="screenshots/has-risk.gif" width="600">
+</p>
+
+A company in liquidation is flagged as a risk. Each triggered rule is listed with a warning message, and the page background turns light yellow.
+
+### Overseas Entity
+
+<p align="center">
+  <img src="screenshots/overseas.gif" width="600">
+</p>
+
+A non-UK entity is shown with a blue information note. The UK postcode check is skipped, so the entity is not incorrectly flagged as a risk.
+
+### Invalid Input and Company Not Found
+
+<p align="center">
+  <img src="screenshots/invalid-input.gif" width="600">
+</p>
+
+Input that does not match the company number format is rejected before any API request is made.
+
+<p align="center">
+  <img src="screenshots/not-found.gif" width="600">
+</p>
+
+When a valid company number does not exist in the Companies House register, an error message is displayed.
+
+### Command-Line Version
+
+<p align="center">
+  <img src="screenshots/cli.gif" width="600">
+</p>
+
+The same verification logic can be run directly in the terminal.
+
 ## Technologies Used
 
 **Application**
@@ -179,11 +228,9 @@ See [AI Risk Summary](#ai-risk-summary) for the design, safety measures and test
 
 The project separates the verification logic (`main.py`), the AI logic (`ai_summary.py`) and the user interface (`mini_app.py` and `templates/index.html`). The rules, the AI and the interface can each be changed or tested without touching the others.
 
-## Cloud Deployment (AWS)
+## Architecture
 
-The application is containerised and deployed to AWS Lambda using Infrastructure as Code, with a fully automated CI/CD pipeline.
-
-### Architecture
+The diagram shows how the web app, the AI summary, the cache and the CI/CD pipeline fit together.
 
 ```mermaid
 flowchart LR
@@ -207,21 +254,18 @@ flowchart LR
     CFN -->|create / update| Lambda
 ```
 
+## AI Risk Summary
+
+### How It Works
+
+1. The three risk rules run first, exactly as before.
+2. The code prepares the facts: the company type in plain English, business activities from the SIC list, a formatted incorporation date and the risk flags.
+3. The app looks for a cached summary in DynamoDB.
+4. If there is none, it calls Nova Micro through the Bedrock Converse API. The company data is wrapped in `<company_data>` tags and sent as guarded content, so Bedrock Guardrails checks it before the model sees it.
+5. The response is checked: if the guardrail intervened, or the summary does not mention the company by name, it is discarded.
+6. The code adds the next step from the risk rules, saves the summary to the cache for 24 hours and shows it on the page.
+
 ### Design Decisions
-
-| Decision | Why |
-|---|---|
-| **AWS Lambda instead of EC2 / ECS** | Low, bursty traffic: Lambda scales to zero, so idle time costs nothing. ECS/Fargate would need an always-on task and a load balancer. |
-| **Container image + Lambda Web Adapter** | Runs the existing Flask app on Lambda without rewriting it as a Lambda handler. The same image could move to ECS/Fargate later if traffic grows. |
-| **Gunicorn instead of `app.run()`** | Flask's built-in server is for development only; Gunicorn is a production WSGI server. |
-| **AWS SAM (Infrastructure as Code)** | The whole stack, including the DynamoDB table and the Bedrock guardrail, is defined in `template.yaml`, so it is version-controlled, reviewable and reproducible with one command. |
-| **Secrets Manager for the API key** | The key is never committed to Git or baked into the image (`.env` is excluded by `.gitignore` and `.dockerignore`). |
-| **GitHub OIDC instead of stored AWS keys** | GitHub Actions receives short-lived credentials per run. The trust policy only accepts this repository's `main` branch, matched on GitHub's immutable owner/repo IDs. |
-| **Least-privilege deploy role** | The role can manage Lambda, ECR and CloudFormation, but can only manage IAM roles named `kyb-tool-*`, so it cannot change its own permissions. |
-| **arm64 architecture** | Matches the development machine (Apple Silicon) and the ARM CI runner; Graviton-based Lambda is also cheaper per GB-second. |
-| **Tests gate every deployment** | The `deploy` job needs the `test` job, so code that fails a test never reaches production. |
-
-The AI summary added the following decisions:
 
 | Decision | Why |
 |---|---|
@@ -235,76 +279,6 @@ The AI summary added the following decisions:
 | **Graceful degradation** | Any AI or cache error is logged to CloudWatch, and the page still shows the company details and risk flags. |
 | **Least-privilege runtime permissions** | The Lambda role can only read and write cache items (no scan or delete), call Nova Micro, and apply this one guardrail. |
 | **Numbered guardrail version** | Production uses a fixed version rather than the draft, so guardrail changes are deliberate and tracked. |
-
-### CI/CD Pipeline
-
-Every push to `main` triggers `.github/workflows/deploy.yml`, which runs two jobs in order:
-
-**Job 1 – `test`**
-
-1. Check out code and set up Python 3.12 (the same version as the Lambda image)
-2. Install the app and development dependencies
-3. Run the pytest suite
-
-**Job 2 – `deploy`** (starts only if every test passes)
-
-1. Check out code
-2. Set up Python and AWS SAM CLI
-3. Assume the IAM deploy role via **OIDC**
-4. Log in to Amazon ECR Public and pre-pull base images
-5. `sam build` – build the container image
-6. `sam deploy` – push the image to ECR and update the stack via CloudFormation
-
-Changes to documentation and screenshots only (`*.md`, `screenshots/`) do not trigger a deployment, and a `concurrency` group ensures only one deployment runs at a time. Before each push, `sam validate --lint` is run locally to catch template errors early.
-
-### Automated Tests
-
-The pytest suite has 12 unit tests and runs in under a second, because it never calls an external service:
-
-| Area | What is tested |
-|---|---|
-| Input validation | Numeric numbers are padded, spaces and lowercase are fixed, and unsafe input such as `00445790/officers` is rejected. |
-| Risk rules | Inactive companies, companies under 6 months old, and missing or invalid postcodes are flagged; overseas companies skip the UK postcode check. |
-| AI safety checks | The next step is added by code, a summary that does not name the company is rejected, and a guardrail intervention raises an error. |
-
-`monkeypatch` replaces the postcodes.io check and the Bedrock client with simple fakes, and turns off the DynamoDB cache. The tests are therefore fast and repeatable, and the CI pipeline needs no API key or AWS access to run them.
-
-| Step | Screenshot |
-|---|---|
-| All 12 tests passing locally | ![pytest passed](screenshots/ai-summary/09-pytest-passed.png) |
-| GitHub Actions running `test`, then `deploy` | ![Test then deploy](screenshots/ai-summary/10-ci-test-then-deploy.png) |
-
-### Deployment Evidence
-
-| Step | Screenshot |
-|---|---|
-| Docker image built locally | ![Docker build](screenshots/aws-deployment/01-docker-build-success.png) |
-| Container tested locally | ![Local test](screenshots/aws-deployment/02-local-test.png) |
-| Live on AWS Lambda | ![Live demo](screenshots/aws-deployment/03-live-demo.png) |
-| SAM deployment output | ![SAM deploy](screenshots/aws-deployment/05-sam-deploy-success.png) |
-| CloudFormation change set (resources created from `template.yaml`) | ![Change set](screenshots/aws-deployment/06-sam-changeset.png) |
-| GitHub Actions pipeline passing | ![GitHub Actions](screenshots/aws-deployment/07-github-actions-success.png) |
-
-*AWS account IDs have been intentionally redacted.*
-
-### Challenges and Solutions
-
-| Problem | Cause | Solution |
-|---|---|---|
-| GitHub Actions could not assume the IAM role (`Not authorized to perform sts:AssumeRoleWithWebIdentity`) | GitHub's OIDC token `sub` claim now includes immutable IDs (`owner@id/repo@id`), which did not match the trust policy | Used CloudTrail to inspect the rejected token, then updated the trust policy to the new subject format |
-| Image build failed in CI with `toomanyrequests: Data limit exceeded` | Anonymous pulls from `public.ecr.aws` are rate-limited, and GitHub-hosted runners share IP addresses | Authenticated to Amazon ECR Public and pre-pulled the base images before `sam build` |
-| Deployment failed with change set status `OBSOLETE` | Two workflow runs deployed the same stack at the same time | Added a `concurrency` group so deployments queue instead of overlapping |
-
-## AI Risk Summary
-
-### How It Works
-
-1. The three risk rules run first, exactly as before.
-2. The code prepares the facts: the company type in plain English, business activities from the SIC list, a formatted incorporation date and the risk flags.
-3. The app looks for a cached summary in DynamoDB.
-4. If there is none, it calls Nova Micro through the Bedrock Converse API. The company data is wrapped in `<company_data>` tags and sent as guarded content, so Bedrock Guardrails checks it before the model sees it.
-5. The response is checked: if the guardrail intervened, or the summary does not mention the company by name, it is discarded.
-6. The code adds the next step from the risk rules, saves the summary to the cache for 24 hours and shows it on the page.
 
 ### Prompt-Injection Defence
 
@@ -405,55 +379,82 @@ The KYB check is also available as a local **Model Context Protocol (MCP)** serv
 
 3. Reopen Claude Desktop and ask, for example: *"Please check the UK company 09876543 for KYB risks."*
 
-## Screenshots
+## Cloud Deployment and CI/CD
 
-Screenshots below demonstrate the main functions and interface of the application.
+The application is containerised and deployed to AWS Lambda using Infrastructure as Code, with a fully automated CI/CD pipeline.
 
-### Company with No Risks
+### Design Decisions
 
-<p align="center">
-  <img src="screenshots/no-risk.gif" width="600">
-</p>
+| Decision | Why |
+|---|---|
+| **AWS Lambda instead of EC2 / ECS** | Low, bursty traffic: Lambda scales to zero, so idle time costs nothing. ECS/Fargate would need an always-on task and a load balancer. |
+| **Container image + Lambda Web Adapter** | Runs the existing Flask app on Lambda without rewriting it as a Lambda handler. The same image could move to ECS/Fargate later if traffic grows. |
+| **Gunicorn instead of `app.run()`** | Flask's built-in server is for development only; Gunicorn is a production WSGI server. |
+| **AWS SAM (Infrastructure as Code)** | The whole stack, including the DynamoDB table and the Bedrock guardrail, is defined in `template.yaml`, so it is version-controlled, reviewable and reproducible with one command. |
+| **Secrets Manager for the API key** | The key is never committed to Git or baked into the image (`.env` is excluded by `.gitignore` and `.dockerignore`). |
+| **GitHub OIDC instead of stored AWS keys** | GitHub Actions receives short-lived credentials per run. The trust policy only accepts this repository's `main` branch, matched on GitHub's immutable owner/repo IDs. |
+| **Least-privilege deploy role** | The role can manage Lambda, ECR and CloudFormation, but can only manage IAM roles named `kyb-tool-*`, so it cannot change its own permissions. |
+| **arm64 architecture** | Matches the development machine (Apple Silicon) and the ARM CI runner; Graviton-based Lambda is also cheaper per GB-second. |
+| **Tests gate every deployment** | The `deploy` job needs the `test` job, so code that fails a test never reaches production. |
 
-An active, long-established company with a valid registered office postcode. No risk flags are raised, and the page background turns light green.
+### CI/CD Pipeline
 
-### Company with Risk Flags
+Every push to `main` triggers `.github/workflows/deploy.yml`, which runs two jobs in order:
 
-<p align="center">
-  <img src="screenshots/has-risk.gif" width="600">
-</p>
+**Job 1 – `test`**
 
-A company in liquidation is flagged as a risk. Each triggered rule is listed with a warning message, and the page background turns light yellow.
+1. Check out code and set up Python 3.12 (the same version as the Lambda image)
+2. Install the app and development dependencies
+3. Run the pytest suite
 
-### Overseas Entity
+**Job 2 – `deploy`** (starts only if every test passes)
 
-<p align="center">
-  <img src="screenshots/overseas.gif" width="600">
-</p>
+1. Check out code
+2. Set up Python and AWS SAM CLI
+3. Assume the IAM deploy role via **OIDC**
+4. Log in to Amazon ECR Public and pre-pull base images
+5. `sam build` – build the container image
+6. `sam deploy` – push the image to ECR and update the stack via CloudFormation
 
-A non-UK entity is shown with a blue information note. The UK postcode check is skipped, so the entity is not incorrectly flagged as a risk.
+Changes to documentation and screenshots only (`*.md`, `screenshots/`) do not trigger a deployment, and a `concurrency` group ensures only one deployment runs at a time. Before each push, `sam validate --lint` is run locally to catch template errors early.
 
-### Invalid Input and Company Not Found
+### Automated Tests
 
-<p align="center">
-  <img src="screenshots/invalid-input.gif" width="600">
-</p>
+The pytest suite has 12 unit tests and runs in under a second, because it never calls an external service:
 
-Input that does not match the company number format is rejected before any API request is made.
+| Area | What is tested |
+|---|---|
+| Input validation | Numeric numbers are padded, spaces and lowercase are fixed, and unsafe input such as `00445790/officers` is rejected. |
+| Risk rules | Inactive companies, companies under 6 months old, and missing or invalid postcodes are flagged; overseas companies skip the UK postcode check. |
+| AI safety checks | The next step is added by code, a summary that does not name the company is rejected, and a guardrail intervention raises an error. |
 
-<p align="center">
-  <img src="screenshots/not-found.gif" width="600">
-</p>
+`monkeypatch` replaces the postcodes.io check and the Bedrock client with simple fakes, and turns off the DynamoDB cache. The tests are therefore fast and repeatable, and the CI pipeline needs no API key or AWS access to run them.
 
-When a valid company number does not exist in the Companies House register, an error message is displayed.
+| Step | Screenshot |
+|---|---|
+| All 12 tests passing locally | ![pytest passed](screenshots/ai-summary/09-pytest-passed.png) |
+| GitHub Actions running `test`, then `deploy` | ![Test then deploy](screenshots/ai-summary/10-ci-test-then-deploy.png) |
 
-### Command-Line Version
+### Deployment Evidence
 
-<p align="center">
-  <img src="screenshots/cli.gif" width="600">
-</p>
+| Step | Screenshot |
+|---|---|
+| Docker image built locally | ![Docker build](screenshots/aws-deployment/01-docker-build-success.png) |
+| Container tested locally | ![Local test](screenshots/aws-deployment/02-local-test.png) |
+| Live on AWS Lambda | ![Live demo](screenshots/aws-deployment/03-live-demo.png) |
+| SAM deployment output | ![SAM deploy](screenshots/aws-deployment/05-sam-deploy-success.png) |
+| CloudFormation change set (resources created from `template.yaml`) | ![Change set](screenshots/aws-deployment/06-sam-changeset.png) |
+| GitHub Actions pipeline passing | ![GitHub Actions](screenshots/aws-deployment/07-github-actions-success.png) |
 
-The same verification logic can be run directly in the terminal.
+*AWS account IDs have been intentionally redacted.*
+
+### Challenges and Solutions
+
+| Problem | Cause | Solution |
+|---|---|---|
+| GitHub Actions could not assume the IAM role (`Not authorized to perform sts:AssumeRoleWithWebIdentity`) | GitHub's OIDC token `sub` claim now includes immutable IDs (`owner@id/repo@id`), which did not match the trust policy | Used CloudTrail to inspect the rejected token, then updated the trust policy to the new subject format |
+| Image build failed in CI with `toomanyrequests: Data limit exceeded` | Anonymous pulls from `public.ecr.aws` are rate-limited, and GitHub-hosted runners share IP addresses | Authenticated to Amazon ECR Public and pre-pulled the base images before `sam build` |
+| Deployment failed with change set status `OBSOLETE` | Two workflow runs deployed the same stack at the same time | Added a `concurrency` group so deployments queue instead of overlapping |
 
 ## How to Run
 
